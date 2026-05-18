@@ -1,47 +1,114 @@
-import 'package:dio/dio.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_model.dart';
-import '../services/dio_service.dart';
 
 class UserRepository {
-  // GET /users — ketua_umum: list semua ketua divisi
-  Future<List<UserModel>> getUsers() async {
+  final _supabase = Supabase.instance.client;
+
+  // GET semua user
+  Future<List<UserModel>> getAllUsers() async {
     try {
-      final dio = await DioService.getInstance();
-      final response = await dio.get('/users');
-      final List data = response.data['data'] ?? [];
-      return data.map((e) => UserModel.fromJson(e)).toList();
-    } on DioException catch (e) {
-      throw Exception(e.message ?? 'Gagal memuat pengguna');
+      final response = await _supabase
+          .from('profiles')
+          .select()
+          .order('nama', ascending: true);
+
+      return (response as List)
+          .map((json) => UserModel.fromJson(json))
+          .toList();
+    } catch (e) {
+      print('GetAllUsers Error: $e');
+      rethrow;
     }
   }
 
-  // POST /users — ketua_umum: buat akun ketua_divisi baru
-  Future<void> createUser({
+  // UPDATE status (aktifkan/nonaktifkan)
+  Future<UserModel> updateUserStatus({
+    required String userId,
+    required String status,
+  }) async {
+    try {
+      final response = await _supabase
+          .from('profiles')
+          .update({'status': status})
+          .eq('id', userId)
+          .select()
+          .single();
+
+      return UserModel.fromJson(response);
+    } catch (e) {
+      print('UpdateUserStatus Error: $e');
+      rethrow;
+    }
+  }
+
+  // UPDATE role
+  Future<UserModel> updateUserRole({
+    required String userId,
+    required String role,
+  }) async {
+    try {
+      final response = await _supabase
+          .from('profiles')
+          .update({'role': role})
+          .eq('id', userId)
+          .select()
+          .single();
+
+      return UserModel.fromJson(response);
+    } catch (e) {
+      print('UpdateUserRole Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<UserModel> createUser({
     required String nama,
     required String email,
     required String password,
+    required String role,
   }) async {
-    try {
-      final dio = await DioService.getInstance();
-      await dio.post('/users', data: {
-        'nama': nama,
-        'email': email,
-        'password': password,
-        'role': 'ketua_divisi',
-      });
-    } on DioException catch (e) {
-      throw Exception(e.response?.data?['message'] ?? 'Gagal membuat pengguna');
+    // Simpan refresh token admin sebelum signUp
+    final adminRefreshToken = _supabase.auth.currentSession?.refreshToken;
+    if (adminRefreshToken == null) {
+      throw Exception('Sesi admin tidak ditemukan, silakan login ulang');
     }
-  }
 
-  // GET /profile — profil sendiri
-  Future<UserModel> getProfile() async {
     try {
-      final dio = await DioService.getInstance();
-      final response = await dio.get('/profile');
-      return UserModel.fromJson(response.data['data']);
-    } on DioException catch (e) {
-      throw Exception(e.message ?? 'Gagal memuat profil');
+      // 1. Buat akun auth user baru (ini akan switch session)
+      final authResponse = await _supabase.auth.signUp(
+        email: email,
+        password: password,
+      );
+
+      final newUser = authResponse.user;
+      if (newUser == null) {
+        throw Exception('Gagal membuat user baru');
+      }
+
+      // 2. Restore session admin SEBELUM lanjut insert profile
+      await _supabase.auth.setSession(adminRefreshToken);
+
+      // 3. Insert/upsert ke tabel profiles sebagai admin
+      final response = await _supabase
+          .from('profiles')
+          .upsert({
+            'id': newUser.id,
+            'nama': nama,
+            'email': email,
+            'role': role,
+            'status': 'active',
+          })
+          .select()
+          .single();
+
+      return UserModel.fromJson(response);
+    } catch (e) {
+      // Pastikan session admin dipulihkan walaupun error
+      try {
+        await _supabase.auth.setSession(adminRefreshToken);
+      } catch (_) {}
+      print('CreateUser Error: $e');
+      rethrow;
     }
   }
 }

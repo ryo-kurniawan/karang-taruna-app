@@ -5,6 +5,13 @@ class VerifikasiPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Placeholder();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Verifikasi Inovasi'),
+      ),
+      body: const Center(
+        child: Text('Halaman Verifikasi Inovasi'),
+      ),
+    );
   }
 }

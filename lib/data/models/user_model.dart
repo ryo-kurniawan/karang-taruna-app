@@ -1,8 +1,8 @@
 class UserModel {
-  final int id;
+  final String id;
   final String nama;
   final String email;
-  final String foto;
+  final String? foto;
   final String role;
   final String status;
 
@@ -10,17 +10,17 @@ class UserModel {
     required this.id,
     required this.nama,
     required this.email,
-    required this.foto,
+    this.foto,
     required this.role,
     required this.status,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
-      id: json['id'] ?? 0,
+      id: json['id'] ?? '',
       nama: json['nama'] ?? '',
       email: json['email'] ?? '',
-      foto: json['foto'] ?? '',
+      foto: json['foto'],
       role: json['role'] ?? '',
       status: json['status'] ?? '',
     );
